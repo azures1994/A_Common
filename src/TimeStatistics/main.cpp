@@ -21,7 +21,7 @@ int test_example1_AccelTimeAccumulator(){
         }
 
         // Simulated data acquisition: every 100ms(meeting the <100ms refresh constraint)
-        std::this_thread::sleep_for(Milliseconds(100)); 
+        std::this_thread::sleep_for(Milliseconds(90)); 
         
         accumulator.process_data(accel_data);
     }

@@ -32,6 +32,7 @@ class AccelTimeAccumulator {
 private:
     // Store completed high-acceleration time segments
     std::vector<HighAccelSegment> completed_segments;
+    TimePoint last_data_time = TimePoint{}; // Record the timestamp when the last data arrived.
     
     // Store the currently occurring high-acceleration segment(if it exists)
     HighAccelSegment* current_segment = nullptr;
@@ -54,12 +55,33 @@ public:
     void process_data(double acceleration) {
         TimePoint now = Clock::now();
 
+        // --- 0. Data validity check ---
+        if(last_data_time != TimePoint{}){
+            Duration time_since_last_data = now - last_data_time;
+
+            if(time_since_last_data > DATA_INTERVAL_MAX){
+                std::cout << "! Data delay warning ! Last Data Interval:" << 
+                    std::chrono::duration_cast<Milliseconds>(time_since_last_data).count() << " ms\n";
+
+                // Forcefully terminate the currently running high-acceleration segment
+                // Because of the long-time data interruption, we cannot be certain whether the acceleration remained high during that period.
+                if(current_segment->start_time != TimePoint{}){
+                    // Set the end time of the current segment to the time of the last valid data.
+                    current_segment->end_time = last_data_time;
+                    
+                    if(current_segment->get_duration() > Duration(0)){
+                        completed_segments.push_back(*current_segment);
+                    }
+
+                    current_segment->start_time = TimePoint{};
+                    current_segment->end_time = TimePoint{};
+                }
+            }
+        }
+
         // --- 1. Process current data points and status updates ---
         
         bool is_high_accel = std::abs(acceleration) >= ACCEL_THRESHOLD;
-        
-        //! Check data refresh time constraints(optional, can be handle at the data acquisition layer)
-        //! Assume the external system guarantees that data refresh does not exceed 100ms.
 
         if (is_high_accel) {
             // A. If the acceleration is high and no segment is currently in progress, then a new segment begins.
@@ -83,6 +105,9 @@ public:
                 current_segment->end_time = TimePoint{};
             }
         }
+        
+        // Update last_data_time
+        last_data_time = now;
 
         // --- 2. Clean up expired clips (sliding window) ---
         TimePoint window_start = now - WINDOW_SIZE;
